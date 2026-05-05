@@ -1,0 +1,554 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>High-Performance WebRTC Stream (LiveKit)</title>
+    <!-- Import LiveKit Client SDK -->
+    <script src="/static/livekit-client.umd.js"></script>
+    <style>
+        body {
+            font-family: 'Segoe UI', sans-serif;
+            background: #1a1a1a;
+            color: white;
+            margin: 0;
+            padding: 20px;
+        }
+
+        h1 {
+            text-align: center;
+        }
+
+        .main-container {
+            display: flex;
+            gap: 20px;
+            height: calc(100vh - 100px);
+        }
+
+        .left-panel {
+            flex: 7;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .right-panel {
+            flex: 3;
+            background: #2d2d2d;
+            border-radius: 12px;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            border: 2px solid #444;
+        }
+
+        .controls {
+            background: #2d2d2d;
+            padding: 15px;
+            border-radius: 12px;
+            margin-bottom: 15px;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 15px;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.5);
+        }
+
+        select,
+        button,
+        input {
+            padding: 8px 12px;
+            border-radius: 5px;
+            border: none;
+            font-size: 14px;
+            outline: none;
+        }
+
+        button {
+            cursor: pointer;
+            background: #007bff;
+            color: white;
+            font-weight: bold;
+            transition: 0.2s;
+        }
+
+        button:hover {
+            background: #0056b3;
+        }
+
+        button:disabled {
+            background: #555;
+            cursor: not-allowed;
+        }
+
+        .stop-btn {
+            background: #dc3545;
+        }
+
+        .stop-btn:hover {
+            background: #a71d2a;
+        }
+
+        #viewer-tag {
+            background: #ff4757;
+            padding: 5px 10px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: bold;
+        }
+
+        #stream-status {
+            background: #555;
+            padding: 5px 10px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: bold;
+            display: flex;
+            align-items: center;
+            gap: 5px;
+        }
+
+        .status-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background: #ccc;
+        }
+
+        .status-live .status-dot {
+            background: #2ecc71;
+            animation: pulse 1.5s infinite;
+        }
+
+        #video-container {
+            flex-grow: 1;
+            border: 3px solid #444;
+            border-radius: 10px;
+            background: #000;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+        }
+
+        video {
+            width: 100%;
+            max-height: 100%;
+            object-fit: contain;
+        }
+
+        .chat-header {
+            background: #222;
+            padding: 10px;
+            text-align: center;
+            font-weight: bold;
+            border-bottom: 1px solid #444;
+        }
+
+        .chat-messages {
+            flex-grow: 1;
+            padding: 15px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .chat-message {
+            background: #3d3d3d;
+            padding: 8px 12px;
+            border-radius: 8px;
+            font-size: 14px;
+            word-wrap: break-word;
+            animation: fadeIn 0.3s ease-in;
+        }
+
+        .chat-message .username {
+            font-weight: bold;
+            color: #00a8ff;
+            cursor: pointer;
+            margin-right: 5px;
+        }
+
+        .chat-message .mention {
+            color: #ff9f43;
+            font-weight: bold;
+            background: rgba(255, 159, 67, 0.2);
+            padding: 2px 4px;
+            border-radius: 4px;
+        }
+
+        .chat-input-area {
+            padding: 10px;
+            background: #222;
+            border-top: 1px solid #444;
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+
+        .chat-controls {
+            display: flex;
+            gap: 5px;
+        }
+
+        .chat-controls input {
+            flex-grow: 1;
+            background: #111;
+            color: white;
+            border: 1px solid #444;
+        }
+
+        .emoji-btn {
+            background: #444;
+            padding: 8px;
+        }
+
+        .emoji-picker {
+            display: none;
+            padding: 5px;
+            background: #111;
+            border-radius: 5px;
+            gap: 5px;
+            margin-bottom: 5px;
+        }
+
+        .emoji-picker span {
+            cursor: pointer;
+            font-size: 18px;
+            transition: transform 0.1s;
+        }
+
+        .emoji-picker span:hover {
+            transform: scale(1.2);
+        }
+
+        #username-setup {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.8);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 100;
+        }
+
+        .username-box {
+            background: #2d2d2d;
+            padding: 30px;
+            border-radius: 10px;
+            text-align: center;
+            border: 1px solid #555;
+        }
+
+        .username-box input {
+            margin-bottom: 15px;
+            width: 80%;
+            background: #111;
+            color: white;
+            border: 1px solid #444;
+        }
+
+        @keyframes fadeIn {
+            from {
+                opacity: 0;
+                transform: translateY(5px);
+            }
+
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        @keyframes fadeOut {
+            from {
+                opacity: 1;
+            }
+
+            to {
+                opacity: 0;
+            }
+        }
+
+        @keyframes pulse {
+            0% {
+                box-shadow: 0 0 0 0 rgba(46, 204, 113, 0.7);
+            }
+
+            70% {
+                box-shadow: 0 0 0 10px rgba(46, 204, 113, 0);
+            }
+
+            100% {
+                box-shadow: 0 0 0 0 rgba(46, 204, 113, 0);
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+    <div id="username-setup">
+        <div class="username-box">
+            <h3>Enter Username</h3>
+            <input type="text" id="usernameInput" placeholder="Your Username..." maxlength="15">
+            <br>
+            <button id="joinChatBtn">Join Room</button>
+        </div>
+    </div>
+
+    <h1>Live Gaming Stream (LiveKit SFU)</h1>
+
+    <div class="main-container">
+        <div class="left-panel">
+            <div class="controls">
+            <select id="resolutionSelect">
+            <option value="h720">720p (HD)</option>
+            <option value="h1080" selected>1080p (Full HD)</option>
+            <option value="h1440">1440p (2K)</option>
+                </select>
+                <button id="shareBtn" disabled>📤 Start Sharing</button>
+                <button id="watchBtn" disabled>👁️ Watch Stream</button>
+                <button id="stopBtn" class="stop-btn" disabled>🛑 Stop/Leave</button>
+
+                <div id="viewer-tag">Participants: <span id="viewerCount">0</span></div>
+                <div id="stream-status">
+                    <div class="status-dot"></div> <span id="status-text">Offline</span>
+                </div>
+            </div>
+
+            <div id="video-container">
+                <video id="videoElement" autoplay playsinline controls muted></video>
+            </div>
+        </div>
+
+        <div class="right-panel">
+            <div class="chat-header">Live Chat (Auto-deletes in 30s)</div>
+            <div class="chat-messages" id="chatMessages"></div>
+
+            <div class="chat-input-area">
+                <div class="emoji-picker" id="emojiPicker">
+                    <span>😀</span><span>😂</span><span>😍</span><span>😎</span><span>🤔</span><span>👍</span><span>🎮</span><span>🔥</span><span>🚀</span><span>💀</span>
+                </div>
+                <div class="chat-controls">
+                    <button class="emoji-btn" id="toggleEmojiBtn">😀</button>
+                    <input type="text" id="chatInput" placeholder="Type a message..." disabled>
+                    <button id="sendChatBtn" disabled>Send</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+    // LiveKit server URL
+    const LIVEKIT_URL = 'wss://YOUR_SERVER_IP:8443';
+
+    // Correctly reference the global object from the UMD script
+    const { Room, VideoPresets,Track } = LivekitClient;
+
+    let room = null;
+    let myUsername = null;
+    let isBroadcaster = false;
+
+    const videoElement = document.getElementById('videoElement');
+    const viewerCountDisplay = document.getElementById('viewerCount');
+    const streamStatusIndicator = document.getElementById('stream-status');
+    const statusText = document.getElementById('status-text');
+    const chatInput = document.getElementById('chatInput');
+    const chatMessages = document.getElementById('chatMessages');
+
+    // --- CHAT UI LOGIC (Unchanged) ---
+    document.getElementById('joinChatBtn').addEventListener('click', () => {
+        const val = document.getElementById('usernameInput').value.trim();
+        if (val) {
+            myUsername = val.replace(/[^a-zA-Z0-9_]/g, '');
+            document.getElementById('username-setup').style.display = 'none';
+            document.getElementById('shareBtn').disabled = false;
+            document.getElementById('watchBtn').disabled = false;
+        }
+    });
+    document.getElementById('toggleEmojiBtn').addEventListener('click', () => {
+        const picker = document.getElementById('emojiPicker');
+        picker.style.display = picker.style.display === 'flex' ? 'none' : 'flex';
+    });
+    document.querySelectorAll('.emoji-picker span').forEach(emoji => {
+        emoji.addEventListener('click', (e) => {
+            chatInput.value += e.target.innerText;
+            document.getElementById('emojiPicker').style.display = 'none';
+            chatInput.focus();
+        });
+    });
+    async function sendChatMessage() {
+        const text = chatInput.value.trim();
+        if (text && room && room.state === 'connected') {
+            const payload = new TextEncoder().encode(JSON.stringify({ user: myUsername, text: text }));
+            await room.localParticipant.publishData(payload, { reliable: true });
+            appendChatMessage(myUsername, text);
+            chatInput.value = '';
+        }
+    }
+    document.getElementById('sendChatBtn').addEventListener('click', sendChatMessage);
+    chatInput.addEventListener('keypress', (e) => { if (e.key === 'Enter') sendChatMessage(); });
+    function appendChatMessage(user, text) {
+        const el = document.createElement('div');
+        el.className = 'chat-message';
+        let formattedText = text.replace(/@([a-zA-Z0-9_]+)/g, '<span class="mention">@$1</span>');
+        el.innerHTML = `<span class="username" onclick="mentionUser('${user}')">${user}:</span> <span>${formattedText}</span>`;
+        chatMessages.appendChild(el);
+        chatMessages.scrollTop = chatMessages.scrollHeight;
+        setTimeout(() => {
+            el.style.animation = 'fadeOut 0.3s ease-out';
+            setTimeout(() => el.remove(), 300);
+        }, 30000);
+    }
+    window.mentionUser = function (user) { chatInput.value += `@${user} `; chatInput.focus(); };
+
+    // --- LIVEKIT LOGIC (Corrected) ---
+    async function fetchToken(isBroadcaster) {
+        const res = await fetch(`/token?identity=${myUsername}&is_broadcaster=${isBroadcaster}`);
+        const data = await res.json();
+        return data.token;
+    }
+
+    function updateParticipantCount() {
+        if (!room) return;
+        const count = room.remoteParticipants.size + 1;
+        viewerCountDisplay.innerText = `${count}`;
+    }
+
+    function setStreamIndicator(active) {
+        if (active) {
+            streamStatusIndicator.classList.add('status-live');
+            statusText.innerText = "LIVE NOW";
+        } else {
+            streamStatusIndicator.classList.remove('status-live');
+            statusText.innerText = "Offline";
+        }
+    }
+
+async function joinRoom(broadcaster) {
+    isBroadcaster = broadcaster;
+    document.getElementById('shareBtn').disabled = true;
+    document.getElementById('watchBtn').disabled = true;
+    document.getElementById('resolutionSelect').disabled = true;
+
+    try {
+        const token = await fetchToken(isBroadcaster);
+        room = new Room({ 
+            adaptiveStream: false, 
+            dynacast: false,
+            publishDefaults: {
+                videoEncoding: {
+                    maxBitrate: 3000000, // 3mbps for stability
+                }
+            }
+        });
+
+        // Remote tracks (for Viewers)
+        room.on('trackSubscribed', (track) => {
+            track.attach(videoElement);
+            if (track.kind === 'video') {
+                track.attach(videoElement);
+            }
+            setStreamIndicator(true);
+        });
+
+        room.on('trackUnsubscribed', () => {
+            videoElement.srcObject = null;
+            setStreamIndicator(false);
+        });
+
+        room.on('dataReceived', (payload) => {
+            const msg = JSON.parse(new TextDecoder().decode(payload));
+            appendChatMessage(msg.user, msg.text);
+        });
+
+        room.on('participantConnected', updateParticipantCount);
+        room.on('participantDisconnected', updateParticipantCount);
+
+        // Connect
+        await room.connect(LIVEKIT_URL, token);
+        updateParticipantCount();
+
+        chatInput.disabled = false;
+        document.getElementById('sendChatBtn').disabled = false;
+        document.getElementById('stopBtn').disabled = false;
+
+        if (isBroadcaster) {
+            // Get selected resolution from dropdown
+            const resKey = document.getElementById('resolutionSelect').value;
+            const selectedPreset = VideoPresets[resKey];
+
+            // Start Screen Share
+            await room.localParticipant.setScreenShareEnabled(true, {
+                audio:true,
+                resolution: selectedPreset,
+                simulcast: false
+            });
+
+            // PREVIEW FIX: Find the local track we just published and attach it
+            const publication = room.localParticipant.getTrackPublication(Track.Source.ScreenShare);
+            if (publication && publication.track) {
+                publication.track.attach(videoElement);
+            }
+            
+            setStreamIndicator(true);
+        }
+    } catch (e) {
+        console.error("Failed to start:", e);
+        leaveRoom();
+    }
+}
+
+async function leaveRoom() {
+    console.log("Stopping stream and leaving room...");
+    
+    try {
+        if (room) {
+            // Stop all local media (camera/screen) hardware
+            room.localParticipant.trackPublications.forEach(publication => {
+                if (publication.track) {
+                    publication.track.stop(); 
+                }
+            });
+            await room.disconnect();
+        }
+    } catch (e) {
+        console.error("Error during disconnect:", e);
+    } finally {
+        // ALWAYS reset UI, even if network disconnect fails
+        room = null;
+        isBroadcaster = false;
+        
+        // Reset Video Element
+        videoElement.srcObject = null;
+        videoElement.pause();
+        videoElement.removeAttribute('src'); // Fully clear
+        videoElement.load();
+
+        // UI Buttons
+        setStreamIndicator(false);
+        viewerCountDisplay.innerText = "0";
+        document.getElementById('shareBtn').disabled = false;
+        document.getElementById('watchBtn').disabled = false;
+        document.getElementById('resolutionSelect').disabled = false;
+        document.getElementById('stopBtn').disabled = true;
+        chatInput.disabled = true;
+        document.getElementById('sendChatBtn').disabled = true;
+        chatMessages.innerHTML = '';
+    }
+}
+
+    document.getElementById('shareBtn').addEventListener('click', () => joinRoom(true));
+    document.getElementById('watchBtn').addEventListener('click', () => joinRoom(false));
+    document.getElementById('stopBtn').addEventListener('click', leaveRoom);
+</script>
+
+</body>
+
+</html>
